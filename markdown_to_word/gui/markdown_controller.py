@@ -22,6 +22,9 @@ class MarkdownController:
     def root(self):
         return self.owner.view.root
 
+    def _status(self, message):
+        self.owner.view.set_status(message, tab=1)
+
     def current_item(self):
         sel = self.view.file_list.curselection()
         return self.items[sel[0]] if sel and sel[0] < len(self.items) else None
@@ -41,7 +44,7 @@ class MarkdownController:
         self.last_result = None
         self.view.set_selection(self.paths)
         self.view.set_busy(False)
-        self.owner.view.set_status(f"Wordファイルを{len(self.paths)}件選択しました")
+        self._status(f"Wordファイルを{len(self.paths)}件選択しました")
 
     def choose_folder(self):
         if not self.owner.busy:
@@ -55,7 +58,7 @@ class MarkdownController:
             self.view.set_busy(False)
 
     def _error(self, exc):
-        self.owner.view.set_status("Word→Markdown処理に失敗しました")
+        self._status("Word→Markdown処理に失敗しました")
         dialogs.error("処理できませんでした", str(exc), self.root)
 
     def confirm(self):
@@ -63,11 +66,15 @@ class MarkdownController:
             return
         paths = self.paths
         self.items = ()
+        self.view.mark_previous()
+        self.view.set_items(paths, None)
         self.view.show_preview(None)
-        progress = self.owner._progress("Markdown事前確認")
-        self.owner.submit_job(lambda: prepare_batch(paths, progress), self._confirmed, "Wordを読み取っています…")
+        self.view._operation = "confirm"
+        progress = self.owner._progress("Markdown事前確認", tab=1)
+        self.owner.submit_job(lambda: prepare_batch(paths, progress), self._confirmed, "Wordを読み取っています…", tab=1)
 
     def _confirmed(self, items, error):
+        self.view._operation = None
         if error:
             self._error(error)
             return
@@ -75,7 +82,7 @@ class MarkdownController:
         self.view.set_items(self.paths, items)
         self.select_preview()
         ok = sum(i.preview is not None for i in items)
-        self.owner.view.set_status(f"事前確認：成功 {ok}件・失敗 {len(items) - ok}件")
+        self._status(f"事前確認：成功 {ok}件・失敗 {len(items) - ok}件")
 
     def copy(self):
         item = self.current_item()
@@ -88,8 +95,8 @@ class MarkdownController:
                 return
             self.root.clipboard_clear()
             self.root.clipboard_append(md)
-            self.owner.view.set_status("Markdownをコピーしました")
-        self.owner.submit_job(lambda: fresh(item.preview), done, "入力の変更を確認しています…")
+            self._status("Markdownをコピーしました")
+        self.owner.submit_job(lambda: fresh(item.preview), done, "入力の変更を確認しています…", tab=1)
 
     def _invalidate(self, path):
         from ..markdown_service import PreviewItem
@@ -113,6 +120,7 @@ class MarkdownController:
                 if before is not None:
                     choice = dialogs.conflict(self.root, target, kind="Markdown")
                     if choice == "cancel":
+                        self._status("Markdownの保存をキャンセルしました")
                         return
                     if choice == "replace":
                         replace, expected = True, before
@@ -120,16 +128,18 @@ class MarkdownController:
                         name = unique_path(target).name
                         self.view.output_name.set(name)
             items = self.items
-            self.last_result = None
-            self.view.result.set("")
-            progress = self.owner._progress("Markdown生成")
+            self.view.mark_previous()
+            self.view._operation = "save"
+            progress = self.owner._progress("Markdown保存", tab=1)
             self.owner.submit_job(lambda: save_batch(items, folder, output_name=name, replace=replace,
                                                      expected=expected, progress=progress),
-                                  self._saved, "Markdownを保存しています…")
+                                  self._saved, "Markdownを保存しています…", tab=1)
         except (OSError, ValueError) as exc:
             self._error(exc)
 
     def _saved(self, result, error):
+        self.view._operation = None
+        self.view.set_busy(False)
         if error:
             self._error(error)
             return
@@ -138,7 +148,7 @@ class MarkdownController:
             if "再確認してください" in reason or not path.exists():
                 self._invalidate(path)
         self.view.show_result(result)
-        self.owner.view.set_status(f"Markdown生成：成功 {len(result.saved)}件・失敗 {len(result.failures)}件")
+        self._status(f"Markdown保存：成功 {len(result.saved)}件・失敗 {len(result.failures)}件")
 
     def open_result(self, folder):
         result = self.last_result
