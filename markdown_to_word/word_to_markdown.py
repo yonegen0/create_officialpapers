@@ -90,6 +90,7 @@ class Converter:
         self.company = False
         self.tasks = False
         self.counters = {}
+        self.list_specs = []
         self.tables = self.headings = self.list_items = 0
         self.resume = False
 
@@ -117,8 +118,8 @@ class Converter:
                 if not value:
                     continue
                 escaped = escape(value)
-                if decorate and (item.italic or (item.bold and not self.resume)) and value.strip() == value and "\n" not in value:
-                    marker = "***" if item.italic and item.bold and not self.resume else "*" if item.italic else "**"
+                if decorate and (item.italic or item.bold) and value.strip() == value and "\n" not in value:
+                    marker = "***" if item.italic and item.bold else "*" if item.italic else "**"
                     escaped = marker + escaped + marker
                 chunks.append(escaped)
         return "".join(chunks)
@@ -146,6 +147,7 @@ class Converter:
             marker = str(n) + ". " if ordered else "- "
             value = self.inline(p).replace("\n", "\n" + " " * (4 * level + len(marker)))
             self.emit("    " * level + marker + value, "list", text)
+            self.list_specs.append((ordered, level + 1, n if ordered else None))
             self.list_items += 1
             return
         if text == "職務経歴書" and not self.parts:
@@ -167,7 +169,9 @@ class Converter:
             return
         if self.tasks and text.startswith("・") and len(text) > 1:
             value = text[1:]
-            self.emit("- " + escape(value), "list", value)
+            inline = self.inline(p)
+            self.emit("- " + (inline[1:] if inline.startswith("・") else escape(value)), "list", value)
+            self.list_specs.append((False, 1, None))
             self.list_items += 1
             return
         self.tasks = False
@@ -227,8 +231,7 @@ class Converter:
             roles = []
             for left, right in rows[1:]:
                 raw = left.text.strip()
-                compact = re.sub(r"\s*\n\s*", "", raw)
-                parenthesized = re.fullmatch(r"(.+?)（(" + PERIOD + r")）", compact)
+                parenthesized = re.fullmatch(r"([^\n]+?)\s*\n?\s*（(" + PERIOD + r")）", re.sub(r"([～〜－-])\s*\n\s*", r"\1", raw))
                 separate = re.fullmatch(r"(.+?)\n\s*(" + PERIOD + r")", re.sub(r"([～〜－-])\s*\n\s*", r"\1", raw))
                 if parenthesized:
                     title, period = parenthesized.group(1) + "（" + parenthesized.group(2) + "）", None
@@ -272,6 +275,12 @@ class Converter:
             if not header and kind == "standard":
                 header = bool(rows[0][0]._tc.getparent().xpath("./w:trPr/w:tblHeader"))
             if not header:
+                if kind == "standard" and len(values) >= 2 and all(all(v and v == v.strip() for v in row) for row in values):
+                    candidate = "\n".join("\t".join(row) for row in values)
+                    parsed = parse_markdown(candidate)
+                    if len(parsed.blocks) == 1 and parsed.blocks[0].kind == "table" and parsed.blocks[0].table_type == "standard":
+                        self.emit(candidate, "table", (kind, tuple(values)))
+                        return
                 self.fallback(t)
                 return
             mdrows = ["| " + " | ".join(escape(v) for v in row) + " |" for row in values]
@@ -299,6 +308,15 @@ class Converter:
                     actual.append(("table", (b.table_type, tuple(tuple("".join(s.text for s in c) for c in row) for row in b.rows))))
                 else:
                     actual.append(("paragraph" if b.kind == "meta_end" else b.kind, "".join(s.text for s in b.spans)))
+            list_numbers = {}
+            specs = []
+            for b in parsed.blocks:
+                if b.kind == "list":
+                    number = list_numbers.get(b.list_id, b.start)
+                    specs.append((b.ordered, b.level, number if b.ordered else None))
+                    list_numbers[b.list_id] = number + 1
+            if specs != self.list_specs:
+                self.warn("箇条書きの番号・階層を既存パーサーで完全に復元できません。")
             if actual != self.expected:
                 self.warn("既存Markdownパーサーで再解析した構造または本文が一致しません。再生成前に確認してください。")
             for w in parsed.warnings:
