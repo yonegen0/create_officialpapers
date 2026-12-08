@@ -216,9 +216,10 @@ def test_pdf_tab_preserves_markdown_state_and_shares_busy(tmp_path, monkeypatch)
         view.input_text.insert("1.0", "# Wordタブの入力")
         view.output_name.set("word-result.docx")
         root.update()
-        assert len(view.notebook.tabs()) == 2
+        assert len(view.notebook.tabs()) == 3
         assert view.notebook.tab(0, "text") == "Markdown → Word"
-        assert view.notebook.tab(1, "text") == "Word → PDF"
+        assert view.notebook.tab(1, "text") == "Word → Markdown"
+        assert view.notebook.tab(2, "text") == "Word → PDF"
         assert view.notebook.index("current") == 0
         monkeypatch.setattr(
             pdf_controller.filedialog, "askopenfilenames", lambda **kwargs: (str(document), str(document)),
@@ -226,7 +227,7 @@ def test_pdf_tab_preserves_markdown_state_and_shares_busy(tmp_path, monkeypatch)
         view.controller.pdf.choose_files()
         assert view.pdf_tab.file_count.get() == "1件選択中"
         assert view.pdf_tab.output_dir.get() == str(tmp_path)
-        view.notebook.select(1)
+        view.notebook.select(2)
         root.update()
         assert view.input_text.get("1.0", "end-1c") == "# Wordタブの入力"
         release = threading.Event()
@@ -239,6 +240,7 @@ def test_pdf_tab_preserves_markdown_state_and_shares_busy(tmp_path, monkeypatch)
         view.controller.pdf.convert()
         assert view.controller.busy
         assert str(view.pdf_tab.convert_button.cget("state")) == "disabled"
+        assert str(view.markdown_tab.file_button.cget("state")) == "disabled"
         assert str(view.generate_button.cget("state")) == "disabled"
         assert str(view.file_button.cget("state")) == "disabled"
         assert str(view.pdf_tab.name_entry.cget("state")) == "disabled"
