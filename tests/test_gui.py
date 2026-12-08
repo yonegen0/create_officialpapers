@@ -216,9 +216,10 @@ def test_pdf_tab_preserves_markdown_state_and_shares_busy(tmp_path, monkeypatch)
         view.input_text.insert("1.0", "# Wordタブの入力")
         view.output_name.set("word-result.docx")
         root.update()
-        assert len(view.notebook.tabs()) == 2
+        assert len(view.notebook.tabs()) == 3
         assert view.notebook.tab(0, "text") == "Markdown → Word"
-        assert view.notebook.tab(1, "text") == "Word → PDF"
+        assert view.notebook.tab(1, "text") == "Word → Markdown"
+        assert view.notebook.tab(2, "text") == "Word → PDF"
         assert view.notebook.index("current") == 0
         monkeypatch.setattr(
             pdf_controller.filedialog, "askopenfilenames", lambda **kwargs: (str(document), str(document)),
@@ -226,7 +227,7 @@ def test_pdf_tab_preserves_markdown_state_and_shares_busy(tmp_path, monkeypatch)
         view.controller.pdf.choose_files()
         assert view.pdf_tab.file_count.get() == "1件選択中"
         assert view.pdf_tab.output_dir.get() == str(tmp_path)
-        view.notebook.select(1)
+        view.notebook.select(2)
         root.update()
         assert view.input_text.get("1.0", "end-1c") == "# Wordタブの入力"
         release = threading.Event()
@@ -239,6 +240,7 @@ def test_pdf_tab_preserves_markdown_state_and_shares_busy(tmp_path, monkeypatch)
         view.controller.pdf.convert()
         assert view.controller.busy
         assert str(view.pdf_tab.convert_button.cget("state")) == "disabled"
+        assert str(view.markdown_tab.file_button.cget("state")) == "disabled"
         assert str(view.generate_button.cget("state")) == "disabled"
         assert str(view.file_button.cget("state")) == "disabled"
         assert str(view.pdf_tab.name_entry.cget("state")) == "disabled"
@@ -266,4 +268,46 @@ def test_pdf_tab_preserves_markdown_state_and_shares_busy(tmp_path, monkeypatch)
                 if not view.controller.busy:
                     break
                 time.sleep(0.01)
+        view.controller.close()
+
+
+def test_word_to_markdown_tab_preview_and_save(tmp_path, monkeypatch):
+    from docx import Document
+    from markdown_to_word.gui import markdown_controller
+    path = tmp_path / "resume.docx"
+    doc = Document()
+    doc.add_paragraph("職務経歴書")
+    doc.add_paragraph("氏名：架空")
+    doc.add_paragraph("本文")
+    doc.save(path)
+    root, view = _window()
+    try:
+        monkeypatch.setattr(markdown_controller.filedialog, "askopenfilenames", lambda **kw: (str(path),))
+        ctrl = view.controller.markdown
+        view.notebook.select(1)
+        ctrl.choose_files()
+        ctrl.confirm()
+        assert view.controller.busy
+        assert str(view.pdf_tab.convert_button.cget("state")) == "disabled"
+        for _ in range(400):
+            root.update()
+            if not view.controller.busy:
+                break
+            time.sleep(0.01)
+        assert not view.controller.busy
+        assert ctrl.items[0].preview is not None
+        preview = ctrl.items[0].preview.markdown
+        assert view.markdown_tab.preview_text.get("1.0", "end-1c") == preview
+        view.notebook.select(0)
+        view.notebook.select(1)
+        assert view.markdown_tab.preview_text.get("1.0", "end-1c") == preview
+        ctrl.save()
+        for _ in range(400):
+            root.update()
+            if not view.controller.busy:
+                break
+            time.sleep(0.01)
+        assert not view.controller.busy
+        assert (tmp_path / "resume.md").read_bytes() == preview.encode("utf-8")
+    finally:
         view.controller.close()

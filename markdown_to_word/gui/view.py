@@ -9,6 +9,7 @@ from tkinter import ttk
 from . import dialogs
 from .controller import Controller
 from .pdf_view import PdfTab
+from .markdown_view import MarkdownTab
 from .visuals import (
     ACCENT, ACCENT_SOFT, BG, BORDER, MUTED, TEXT, WARNING, WHITE,
     Card, px, setup, step_heading,
@@ -62,7 +63,7 @@ class TkView:
             self._header_left, text="書類変換ツール", style="HeaderTitle.TLabel",
         ).pack(anchor="w")
         self._header_sub = ttk.Label(
-            self._header_right, text="職務経歴書のWord生成・WordのPDF変換",
+            self._header_right, text="職務経歴書のWord生成・Markdown逆変換・PDF変換",
             style="HeaderSub.TLabel",
         )
         self._header_sub.pack(anchor="e")
@@ -103,9 +104,13 @@ class TkView:
         self.notebook.pack(fill="both", expand=True)
         body = ttk.Frame(self.notebook, style="App.TFrame")
         self.notebook.add(body, text="Markdown → Word")
+        markdown_frame = ttk.Frame(self.notebook, style="App.TFrame")
+        self.notebook.add(markdown_frame, text="Word → Markdown")
+        self.markdown_tab = MarkdownTab(markdown_frame, self.root)
         pdf_frame = ttk.Frame(self.notebook, style="App.TFrame")
         self.notebook.add(pdf_frame, text="Word → PDF")
         self.pdf_tab = PdfTab(pdf_frame, self.root)
+        self._tab_frames = (body, markdown_frame, pdf_frame)
         self.canvas = tk.Canvas(
             body, background=colors["bg"], borderwidth=0, highlightthickness=0,
             takefocus=0,
@@ -437,7 +442,8 @@ class TkView:
             return None
         if event.widget is self.input_text:
             return "break"
-        canvas = self.pdf_tab.canvas if self.notebook.index("current") == 1 else self.canvas
+        canvases = {str(frame): canvas for frame, canvas in zip(self._tab_frames, (self.canvas, self.markdown_tab.canvas, self.pdf_tab.canvas))}
+        canvas = canvases.get(self.notebook.select(), self.canvas)
         canvas.yview_scroll(-int(event.delta / 120) if event.delta else 0, "units")
         return "break"
 
@@ -449,6 +455,7 @@ class TkView:
             "③ 事前確認を実行し、Wordを生成する\n\n"
             "複数選択時は各ファイルを個別のWordへ生成し、同名なら自動連番します。\n"
             "単体生成では置換・別名保存・キャンセルを選べます。\n\n"
+            "Word → Markdownタブでは.docxを選択し、事前確認・コピー・保存ができます。\n\n"
             "Word → PDFタブでは.docxを選び、保存先を指定してPDFへ変換します。"
             "この機能はデスクトップ版Microsoft Wordが必要です。",
             self.root,
@@ -513,6 +520,7 @@ class TkView:
         self.open_button.configure(state="normal" if not busy and single else "disabled")
         self.open_folder_button.configure(state="normal" if not busy and (single or batch) else "disabled")
         self.pdf_tab.set_busy(busy)
+        self.markdown_tab.set_busy(busy)
         if busy:
             self.mark_previous_output()
             self.progress.place(x=0, rely=0.5, anchor="w", relwidth=1)

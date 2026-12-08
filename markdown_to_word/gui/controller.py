@@ -13,6 +13,7 @@ from ..output import numbered_path
 from ..service import prepare, convert, read_file
 from .dispatcher import Dispatcher
 from .pdf_controller import PdfController
+from .markdown_controller import MarkdownController
 from . import dialogs
 
 
@@ -29,6 +30,7 @@ class Controller:
         self.last_batch_result: BatchResult | None = None
         self.last_result_kind: str | None = None
         self.pdf = PdfController(self)
+        self.markdown = MarkdownController(self)
 
     def submit_job(self, work, finish, message: str) -> None:
         """One executor and one busy guard for Word generation and PDF conversion."""

@@ -4,8 +4,8 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "markdown-to-word"
-version = "0.2.1"
-description = "完全ローカルのMarkdown→Word生成・Word→PDF変換Windowsアプリ"
+version = "0.3.0"
+description = "完全ローカルのMarkdown→Word生成・Word→Markdown・Word→PDF変換Windowsアプリ"
 readme = "README.md"
 requires-python = ">=3.13,<3.14"
 dependencies = [
