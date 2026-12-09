@@ -37,7 +37,7 @@ class PdfController:
         if selected:
             self.selected_files = tuple(selected)
             self.view.set_selection(self.selected_files)
-            self.owner.view.set_status(f"Wordファイルを{len(selected)}件選択しました")
+            self.owner.view.set_status(f"Wordファイルを{len(selected)}件選択しました", tab=2)
 
     def choose_folder(self) -> None:
         if self.owner.busy:
@@ -67,7 +67,7 @@ class PdfController:
                 if destination.exists():
                     choice = dialogs.conflict(root, destination, kind="PDF")
                     if choice == "cancel":
-                        self.owner.view.set_status("PDFの保存をキャンセルしました")
+                        self.owner.view.set_status("PDFの保存をキャンセルしました", tab=2)
                         return
                     if choice == "replace":
                         replace = True
@@ -82,10 +82,10 @@ class PdfController:
             self.owner.submit_job(
                 lambda: convert_pdf_files(
                     files, folder, output_name=name, replace=replace, expected=expected,
-                    progress=self.owner._progress("PDF変換"),
+                    progress=self.owner._progress("PDF変換", tab=2),
                 ),
                 self._finish,
-                f"{len(files)}件のWordをPDFに変換しています…",
+                f"{len(files)}件のWordをPDFに変換しています…", tab=2,
             )
         except (ValueError, OSError) as exc:
             dialogs.error("PDF変換を開始できません", str(exc), root)
@@ -93,18 +93,18 @@ class PdfController:
     def _finish(self, result: PdfBatchResult | None, error: Exception | None) -> None:
         if error is not None:
             dialogs.error("PDF変換できませんでした", str(error), self.owner.view.root)
-            self.owner.view.set_status("PDF変換に失敗しました")
+            self.owner.view.set_status("PDF変換に失敗しました", tab=2)
             return
         assert result is not None
         self.last_result = result
         self.view.show_result(result)
         if result.processed == 0 and result.stopped_reason:
-            self.owner.view.set_status("PDF変換を開始できませんでした")
+            self.owner.view.set_status("PDF変換を開始できませんでした", tab=2)
         else:
             self.owner.view.set_status(
                 f"PDF変換{'停止' if result.stopped_reason else '完了'}："
                 f"成功 {len(result.saved)}件・失敗 {len(result.failures)}件"
-                + (f"・警告 {len(result.warnings)}件" if result.warnings else "")
+                + (f"・警告 {len(result.warnings)}件" if result.warnings else ""), tab=2
             )
 
     def open_pdf(self) -> None:
