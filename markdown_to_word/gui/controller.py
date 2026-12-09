@@ -32,13 +32,13 @@ class Controller:
         self.pdf = PdfController(self)
         self.markdown = MarkdownController(self)
 
-    def submit_job(self, work, finish, message: str) -> None:
+    def submit_job(self, work, finish, message: str, *, tab=0) -> None:
         """One executor and one busy guard for Word generation and PDF conversion."""
         if self.busy:
             return
         self.busy = True
         self.view.set_busy(True)
-        self.view.set_status(message)
+        self.view.set_status(message, tab=tab)
         try:
             future = self.worker.submit(work)
         except Exception:
@@ -124,10 +124,10 @@ class Controller:
         if folder:
             self.view.output_dir.set(folder)
 
-    def _progress(self, action: str):
+    def _progress(self, action: str, *, tab=0):
         def notify(done: int, total: int, name: str, ok: int, failed: int) -> None:
             message = f"{action} {done}/{total}件｜現在：{name}｜成功 {ok}・失敗 {failed}"
-            self.dispatcher.post(lambda message=message: self.view.set_status(message))
+            self.dispatcher.post(lambda message=message: self.view.set_status(message, tab=tab))
         return notify
 
     def confirm(self) -> None:
